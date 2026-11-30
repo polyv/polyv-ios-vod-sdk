@@ -63,4 +63,7 @@ extern NSString *PLVVodADAndTeasersPlayFinishNotification;
 
 - (void)playInFullscreen:(BOOL)full;
 
+/// 在宿主页面的旋转转场内应用全半屏布局。
+- (void)updateFullscreenLayoutForLandscape:(BOOL)landscape;
+
 @end

@@ -7,6 +7,7 @@
 //
 
 #import "PLVVFloatingWindow.h"
+#import "PLVVodUtils.h"
 #import <PLVVodSDK/PLVVodSDK.h>
 
 @interface PLVVFloatingWindowViewController ()
@@ -110,6 +111,7 @@
 - (UITapGestureRecognizer *)tapGestureRecognizer {
     if (!_tapGestureRecognizer) {
         _tapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapWindow:)];
+        _tapGestureRecognizer.cancelsTouchesInView = NO;
     }
     return _tapGestureRecognizer;
 }
@@ -152,11 +154,11 @@
         return;
     }
     
-    CGPoint translatedPoint = [gesture translationInView:[UIApplication sharedApplication].delegate.window];
+    CGPoint translatedPoint = [gesture translationInView:[PLVVodUtils mainWindow]];
     CGFloat xZoom = -translatedPoint.x;
     CGFloat yZoom = -translatedPoint.y;
     if (xZoom * yZoom <= 0) {// 不能往左下角或右上角缩放
-        [gesture setTranslation:CGPointMake(0, 0) inView:[UIApplication sharedApplication].delegate.window];
+        [gesture setTranslation:CGPointMake(0, 0) inView:[PLVVodUtils mainWindow]];
         return;
     }
     
@@ -180,7 +182,7 @@
     }
     
     self.frame = CGRectMake(originX, originY, width, height);
-    [gesture setTranslation:CGPointMake(0, 0) inView:[UIApplication sharedApplication].delegate.window];
+    [gesture setTranslation:CGPointMake(0, 0) inView:[PLVVodUtils mainWindow]];
     
     if (![self.contentVctrl isSkinHidden]) { // 缩放过程中，如果小播放器上的皮肤（控制按钮层）是显示中则不隐藏，重新进行5秒倒计时
         [self resetTimer];
@@ -188,13 +190,13 @@
 }
 
 - (void)dragWindow:(UIPanGestureRecognizer *)gesture {
-    CGPoint translatedPoint = [gesture translationInView:[UIApplication sharedApplication].delegate.window];
+    CGPoint translatedPoint = [gesture translationInView:[PLVVodUtils mainWindow]];
     CGFloat x = gesture.view.center.x + translatedPoint.x;
     CGFloat y = gesture.view.center.y + translatedPoint.y;
     
     if (gesture.state == UIGestureRecognizerStateBegan || gesture.state == UIGestureRecognizerStateChanged) {
         gesture.view.center = CGPointMake(x, y);
-        [gesture setTranslation:CGPointMake(0, 0) inView:[UIApplication sharedApplication].delegate.window];
+        [gesture setTranslation:CGPointMake(0, 0) inView:[PLVVodUtils mainWindow]];
         return;
     }
     
@@ -215,7 +217,7 @@
     }
     
     gesture.view.center = CGPointMake(x, y);
-    [gesture setTranslation:CGPointMake(0, 0) inView:[UIApplication sharedApplication].delegate.window];
+    [gesture setTranslation:CGPointMake(0, 0) inView:[PLVVodUtils mainWindow]];
 }
 
 - (void)tapWindow:(UITapGestureRecognizer *)gesture {

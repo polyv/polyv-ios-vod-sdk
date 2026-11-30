@@ -100,12 +100,17 @@ PLVVFloatingWindowProtocol
     self.skinView.view.hidden = NO;
     
     self.skinView.floatingButtonTouchHandler = ^{
-        UIInterfaceOrientation interfaceOrientation = [UIApplication sharedApplication].statusBarOrientation;
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) {
+            return;
+        }
+        UIView *view = strongSelf.viewIfLoaded;
+        UIInterfaceOrientation interfaceOrientation = [PLVVodUtils interfaceOrientationForView:view];
         if (UIInterfaceOrientationIsLandscape(interfaceOrientation)) {
-            [PLVVodUtils changeDeviceOrientation:UIInterfaceOrientationPortrait];
+            [PLVVodUtils changeDeviceOrientation:UIInterfaceOrientationPortrait inView:view];
         }
         // 打开画中画
-        [weakSelf.player startPictureInPicture];
+        [strongSelf.player startPictureInPicture];
     };
     
     // 若需投屏功能，则需以下代码来启用投屏
@@ -142,6 +147,52 @@ PLVVFloatingWindowProtocol
     };
 }
 
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+
+    if ([self.navigationController.viewControllers containsObject:self] ||
+        [PLVPictureInPictureRestoreManager sharedInstance].holdingViewController == self) {
+        return;
+    }
+
+    PLVVodSkinPlayerController *player = self.player;
+    if (!player) {
+        return;
+    }
+
+    PLVVFloatingWindowViewController *floatingWindow = [PLVVFloatingWindow sharedInstance].contentVctrl;
+    if (floatingWindow.player == player && !self.playInFloatingView) {
+        // 播放器已主动转交给独立悬浮窗。
+        return;
+    }
+
+    self.player = nil;
+    player.pictureInPictureStateHandler = nil;
+    player.pictureInPictureErrorHandler = nil;
+    if (floatingWindow.player == player) {
+        [floatingWindow destroyPlayer];
+    } else {
+        [player destroyPlayer];
+        [player willMoveToParentViewController:nil];
+        [player.view removeFromSuperview];
+        [player removeFromParentViewController];
+    }
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+
+    if (!self.player || self.player.parentViewController != self || self.playInFloatingView) {
+        return;
+    }
+
+    PLVVFloatingWindow *floatingWindow = [PLVVFloatingWindow sharedInstance];
+    if (floatingWindow.contentVctrl.player == self.player) {
+        [floatingWindow.contentVctrl removePlayer];
+        [floatingWindow reset];
+    }
+}
+
 /// 画中画状态回调
 - (void)dealPictureInPictureStateHandler:(PLVPictureInPictureState)pictureInPictureState {
     if (pictureInPictureState == PLVPictureInPictureStateDidStart) {
@@ -176,16 +227,20 @@ PLVVFloatingWindowProtocol
         [PLVVodToast showMessage:message];
     }
     
-    dispatch_queue_t queue = dispatch_get_main_queue();
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), queue, ^{
-        [self openFloatingWindow];
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [weakSelf openFloatingWindow];
     });
 }
 
 - (void)openFloatingWindow {
-    UIInterfaceOrientation interfaceOrientation = [UIApplication sharedApplication].statusBarOrientation;
+    if (!self.player || self.navigationController.topViewController != self) {
+        return;
+    }
+
+    UIInterfaceOrientation interfaceOrientation = [PLVVodUtils interfaceOrientationForView:self.viewIfLoaded];
     if (UIInterfaceOrientationIsLandscape(interfaceOrientation)) {
-        [PLVVodUtils changeDeviceOrientation:UIInterfaceOrientationPortrait];
+        [PLVVodUtils changeDeviceOrientation:UIInterfaceOrientationPortrait inView:self.viewIfLoaded];
     }
     [[PLVVFloatingWindow sharedInstance].contentVctrl addPlayer:self.player partnerViewController:nil];
     [self.navigationController popViewControllerAnimated:YES];
@@ -228,6 +283,28 @@ PLVVFloatingWindowProtocol
 }
 
 #pragma mark - Override
+
+- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
+    if (@available(iOS 16.0, *)) {
+        if (CGAffineTransformIsIdentity(coordinator.targetTransform)) {
+            return;
+        }
+
+        BOOL landscape = size.width > size.height;
+        [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+            [self.player updateFullscreenLayoutForLandscape:landscape];
+            [self.view layoutIfNeeded];
+        } completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+            if (context.isCancelled) {
+                UIInterfaceOrientation orientation = [PLVVodUtils interfaceOrientationForView:self.viewIfLoaded];
+                if (orientation != UIInterfaceOrientationUnknown) {
+                    [self.player updateFullscreenLayoutForLandscape:UIInterfaceOrientationIsLandscape(orientation)];
+                }
+            }
+        }];
+    }
+}
 
 - (BOOL)prefersStatusBarHidden {
     return self.player.prefersStatusBarHidden;
@@ -288,8 +365,6 @@ PLVVFloatingWindowProtocol
     self = [self init];
     if (self) {
         _player = player;
-        // 播放器从悬浮窗转移到页面上时，需将悬浮窗上的播放器移走
-        [[PLVVFloatingWindow sharedInstance].contentVctrl removePlayer];
     }
     return self;
 }
@@ -300,18 +375,22 @@ PLVVFloatingWindowProtocol
     
     __weak typeof(self) weakSelf = self;
     [PLVPictureInPictureManager sharedInstance].requiresLinearPlayback = YES;
-    [PLVVodVideo requestVideoWithVid:vid completion:^(PLVVodVideo *video, NSError *error) { // 在线视频播放，默认会优先播放本地视频
-        if (error) {
-            weakSelf.player.vid = vid; // 用于播放重试
-            if (weakSelf.player.playerErrorHandler) {
-                weakSelf.player.playerErrorHandler(weakSelf.player, error);
-            };
-        } else {
-            __weak typeof(self) weakSelf = self;
-            dispatch_async(dispatch_get_main_queue(), ^{
-                weakSelf.player.video = video;
-            });
-        }
+    [PLVVodVideo requestVideoWithVid:vid completion:^(PLVVodVideo *video, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            PLVVodSkinPlayerController *player = weakSelf.player;
+            if (!player) {
+                return;
+            }
+
+            if (error) {
+                player.vid = vid; // 用于播放重试
+                if (player.playerErrorHandler) {
+                    player.playerErrorHandler(player, error);
+                }
+            } else {
+                [player setVideo:video quality:video.preferredQuality];
+            }
+        });
     }];
 }
 
@@ -341,6 +420,10 @@ PLVVFloatingWindowProtocol
 #pragma mark - UIScrollView Delegate
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+    if (!self.player) {
+        return;
+    }
+
     // 按照 SDK 的布局方式，只有改变 playerPlaceholder 的 frame 才能让播放器跟随 scrollView 滚动
     CGRect playerHolderRect = self.playerPlaceholder.frame;
     playerHolderRect.origin.y =  self.scrollView.frame.origin.y - scrollView.contentOffset.y;

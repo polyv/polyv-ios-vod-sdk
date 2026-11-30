@@ -99,13 +99,4 @@
 	return button;
 }
 
-+ (BOOL)isFullScreen{
-    BOOL fullScreen = NO;
-    UIInterfaceOrientation orientation = [UIApplication sharedApplication].statusBarOrientation;
-    if (UIInterfaceOrientationIsLandscape(orientation)){
-        fullScreen = YES;
-    }
-    return fullScreen;
-}
-
 @end

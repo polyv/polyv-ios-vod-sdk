@@ -7,6 +7,7 @@
 //
 
 #import "PLVUploadTableViewController.h"
+#import "PLVVodUtils.h"
 #import "TZImagePickerController.h"
 #import "PLVUploadModel.h"
 #import "PLVUploadTableViewModel.h"
@@ -204,7 +205,7 @@ PLVUploadClientDelegate
             UIAlertAction *action = [UIAlertAction actionWithTitle:@"确定" style:UIAlertActionStyleCancel handler:nil];
             [alert addAction:action];
             
-            UINavigationController *navVC = (UINavigationController *)[UIApplication sharedApplication].delegate.window.rootViewController;
+            UINavigationController *navVC = (UINavigationController *)(self.viewIfLoaded.window ?: [PLVVodUtils mainWindow]).rootViewController;
             if (![navVC.visibleViewController isKindOfClass:[PLVUploadTableViewController class]]) {
                 [self dismissViewControllerAnimated:YES completion:nil];
             }

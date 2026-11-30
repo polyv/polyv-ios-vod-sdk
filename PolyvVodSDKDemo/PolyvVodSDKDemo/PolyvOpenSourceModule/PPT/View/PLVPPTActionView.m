@@ -7,6 +7,7 @@
 //
 
 #import "PLVPPTActionView.h"
+#import "PLVVodUtils.h"
 #import "PLVPPTActionViewCell.h"
 #import <PLVVodSDK/PLVVodPPT.h>
 
@@ -139,7 +140,7 @@ UIGestureRecognizerDelegate
 
 - (void)interfaceOrientationDidChange:(NSNotification *)notification {
     
-    UIInterfaceOrientation orientation = [UIApplication sharedApplication].statusBarOrientation;
+    UIInterfaceOrientation orientation = [PLVVodUtils interfaceOrientationForView:self];
     BOOL isLandscape = UIInterfaceOrientationIsLandscape(orientation);
     
     if (isLandscape == NO) {

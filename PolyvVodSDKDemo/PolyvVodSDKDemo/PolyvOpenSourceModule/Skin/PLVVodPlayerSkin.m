@@ -157,7 +157,7 @@
     _delegatePlayer.didFullScreenSwitch = ^(BOOL fullScreen) {
         dispatch_async(dispatch_get_main_queue(), ^{
             weakSelf.shrinkscreenView.switchScreenButton.selected = fullScreen;
-            [weakSelf updateUIForOrientation];
+            [weakSelf updateUIForFullscreen:fullScreen];
         });
     };
     
@@ -706,41 +706,31 @@
 
 #pragma mark - observe
 
+- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
+    [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        if (!context.isCancelled) {
+            [self interfaceOrientationDidChange:nil];
+        }
+    }];
+}
+
 - (void)interfaceOrientationDidChange:(NSNotification *)notification {
     if (self.isLockScreen) return;
 	[self updateUIForOrientation];
 }
 
 - (void)updateUIForOrientation {
-    if (self.deviceOrientationChangedNotSwitchFullscreen) {
-        if (self.delegatePlayer.fullscreen) {
-            self.mainControl = self.fullscreenView;
-            self.shouldHideStatusBar = YES;
-            self.shouldHideNavigationBar = YES;
-        } else {
-            self.mainControl = self.shrinkscreenView;
-            self.shouldHideStatusBar = NO;
-            self.shouldHideNavigationBar = NO;
-        }
-    }else {
-        UIInterfaceOrientation orientation = [UIApplication sharedApplication].statusBarOrientation;
-        if (!UIInterfaceOrientationIsPortrait(orientation)) {
-            self.mainControl = self.fullscreenView;
-            self.shouldHideStatusBar = YES;
-            self.shouldHideNavigationBar = YES;
-        } else {
-            if (self.delegatePlayer.fullscreen) {
-                self.mainControl = self.fullscreenView;
-                self.shouldHideStatusBar = YES;
-                self.shouldHideNavigationBar = YES;
-            } else {
-                self.mainControl = self.shrinkscreenView;
-                self.shouldHideStatusBar = NO;
-                self.shouldHideNavigationBar = NO;
-            }
-        }
-    }
-    
+    UIInterfaceOrientation orientation = [PLVVodUtils interfaceOrientationForView:self.viewIfLoaded];
+    BOOL fullscreen = self.delegatePlayer.fullscreen ||
+        (!self.deviceOrientationChangedNotSwitchFullscreen && UIInterfaceOrientationIsLandscape(orientation));
+    [self updateUIForFullscreen:fullscreen];
+}
+
+- (void)updateUIForFullscreen:(BOOL)fullscreen {
+    self.mainControl = fullscreen ? self.fullscreenView : self.shrinkscreenView;
+    self.shouldHideStatusBar = fullscreen;
+    self.shouldHideNavigationBar = fullscreen;
     self.statusBarStyle = self.delegatePlayer.fullscreen ? UIStatusBarStyleLightContent : UIStatusBarStyleDefault;
 }
 

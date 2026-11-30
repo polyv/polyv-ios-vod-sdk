@@ -7,14 +7,13 @@
 //
 
 #import "PLVUploadToast.h"
+#import "PLVVodUtils.h"
 
 static BOOL isShowing = NO;
 
 @interface PLVUploadToast ()
 
 @property (nonatomic, strong) UILabel *tipsLabel;
-
-@property (nonatomic, strong) UIWindow *container;
 
 @end
 
@@ -31,31 +30,20 @@ static BOOL isShowing = NO;
         _tipsLabel.textAlignment = NSTextAlignmentCenter;
         _tipsLabel.font = [UIFont systemFontOfSize:12];
         [self addSubview:_tipsLabel];
-        
-        CGFloat width = [UIScreen mainScreen].bounds.size.width;
-        CGFloat yOffset = 0;
-        if (@available(iOS 11.0, *)) {
-            UIWindow *window = (UIWindow *)[UIApplication sharedApplication].delegate.window;
-            yOffset = window.safeAreaInsets.top;
-        }
-        _container = [[UIWindow alloc] initWithFrame:CGRectMake(0, yOffset, width, 20)];
-        _container.windowLevel = UIWindowLevelStatusBar + 1;
     }
     return self;
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    
-    CGFloat width = [UIScreen mainScreen].bounds.size.width;
-    self.frame = CGRectMake(0, 0, width, 20);
-    self.tipsLabel.frame = CGRectMake(0, 0, self.frame.size.width, self.frame.size.height);
+    self.tipsLabel.frame = self.bounds;
 }
 
 #pragma mark - Public
 
 + (void)showText:(NSString *)text {
-    if (isShowing) {
+    UIWindow *window = [PLVVodUtils mainWindow];
+    if (isShowing || !window) {
         return;
     }
     isShowing = YES;
@@ -63,22 +51,22 @@ static BOOL isShowing = NO;
     PLVUploadToast *toast = [[PLVUploadToast alloc] init];
     toast.tipsLabel.text = text;
     
-    [toast.container makeKeyAndVisible];
-    [toast.container addSubview:toast];
-    
-    [self performSelector:@selector(dissmissToast:) withObject:toast afterDelay:3];
+    toast.translatesAutoresizingMaskIntoConstraints = NO;
+    [window addSubview:toast];
+    [NSLayoutConstraint activateConstraints:@[
+        [toast.leadingAnchor constraintEqualToAnchor:window.leadingAnchor],
+        [toast.trailingAnchor constraintEqualToAnchor:window.trailingAnchor],
+        [toast.topAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.topAnchor],
+        [toast.heightAnchor constraintEqualToConstant:20]
+    ]];
+
+    [self performSelector:@selector(dismissToast:) withObject:toast afterDelay:3];
 }
 
 #pragma mark - Private
 
-+ (void)dissmissToast:(PLVUploadToast *)toast {
-    UIWindow *window = (UIWindow *)[UIApplication sharedApplication].delegate.window;
-    [window makeKeyAndVisible];
-    
++ (void)dismissToast:(PLVUploadToast *)toast {
     [toast removeFromSuperview];
-    toast.container = nil;
-    toast = nil;
-    
     isShowing = NO;
 }
 

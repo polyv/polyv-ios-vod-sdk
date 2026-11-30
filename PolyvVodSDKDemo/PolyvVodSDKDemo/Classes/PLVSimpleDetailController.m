@@ -7,6 +7,7 @@
 //
 
 #import "PLVSimpleDetailController.h"
+#import "PLVVodUtils.h"
 #import <PLVVodSDK/PLVVodSDK.h>
 #import "PLVVodSkinPlayerController.h"
 #ifdef PLVCastFeature
@@ -220,7 +221,7 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         [self.playbackDiagnosticsAlertView removeFromSuperview];
 
-        UIView *containerView = self.view.window ?: [UIApplication sharedApplication].keyWindow;
+        UIView *containerView = self.view.window ?: [PLVVodUtils mainWindow];
         if (!containerView) {
             return;
         }

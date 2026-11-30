@@ -7,6 +7,7 @@
 //
 
 #import "PLVPPTBaseViewController.h"
+#import "PLVVodUtils.h"
 #import "PLVPPTVideoViewController.h"
 #import "PLVVodPPTViewController.h"
 #import "PLVFloatingView.h"
@@ -79,14 +80,13 @@ PLVFloatingViewProtocol
 #endif
 }
 
-- (void)viewWillAppear:(BOOL)animated {
-    [super viewWillAppear:animated];
-    [self.videoController viewWillAppear:animated];
-}
-
-- (void)viewWillDisappear:(BOOL)animated {
-    [super viewWillDisappear:animated];
-    [self.videoController viewWillDisappear:animated];
+- (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
+    [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        if (!context.isCancelled) {
+            [self updateLayoutForInterfaceOrientation];
+        }
+    }];
 }
 
 - (void)viewWillLayoutSubviews {
@@ -264,11 +264,6 @@ PLVFloatingViewProtocol
 #pragma mark - Private
 
 - (void)initObserver {
-    // 横竖屏切换通知
-    [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(interfaceOrientationDidChange:)
-                                                 name:UIApplicationDidChangeStatusBarOrientationNotification
-                                               object:nil];
     // ijkplayer 重建通知
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(ijkPlayerCreate:)
@@ -318,7 +313,9 @@ PLVFloatingViewProtocol
 
 - (void)initViews {
     [self.view addSubview:self.mainView];
+    [self addChildViewController:self.videoController];
     [self.mainView addSubview:self.videoController.view];
+    [self.videoController didMoveToParentViewController:self];
     [self.view addSubview:self.floatingView];
     [self.floatingView insertSubview:self.pptController.view atIndex:0];
     
@@ -350,7 +347,7 @@ PLVFloatingViewProtocol
 
 - (void)layoutSubView {
     
-    UIInterfaceOrientation orientation = [UIApplication sharedApplication].statusBarOrientation;
+    UIInterfaceOrientation orientation = [PLVVodUtils interfaceOrientationForView:self.viewIfLoaded];
     BOOL isLandscape = UIInterfaceOrientationIsLandscape(orientation);
     
     [self layoutMainViewLandscape:isLandscape];
@@ -517,13 +514,14 @@ PLVFloatingViewProtocol
     [self.videoController setCurrentPlaybackTime:time];
 }
 
-#pragma mark - NSNotification
+- (void)updateLayoutForInterfaceOrientation {
 
-- (void)interfaceOrientationDidChange:(NSNotification *)notification {
-
-    UIInterfaceOrientation orientation = [UIApplication sharedApplication].statusBarOrientation;
+    UIInterfaceOrientation orientation = [PLVVodUtils interfaceOrientationForView:self.viewIfLoaded];
     BOOL isLandscape = UIInterfaceOrientationIsLandscape(orientation);
-    [self.navigationController setNavigationBarHidden:isLandscape];
+    UINavigationController *navigationController = self.navigationController;
+    if (navigationController.topViewController == self) {
+        [navigationController setNavigationBarHidden:isLandscape animated:NO];
+    }
     
     if (@available(iOS 11.0, *)) {
         self.lastSafeFrame = self.view.safeAreaLayoutGuide.layoutFrame;
@@ -534,6 +532,8 @@ PLVFloatingViewProtocol
     [self layoutSubView];
     [self interfaceOrientationDidChange];
 }
+
+#pragma mark - NSNotification
 
 - (void)ijkPlayerCreate:(NSNotification *)notification {
     if (self.pptOneMainView){ // 副屏需要重新加载 videoView 到副屏

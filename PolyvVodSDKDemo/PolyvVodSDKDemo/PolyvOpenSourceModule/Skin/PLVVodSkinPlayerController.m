@@ -642,6 +642,7 @@ static NSString * const PLVVodMaxPositionKey = @"net.polyv.sdk.vod.maxPosition";
 	NSDictionary *views = NSDictionaryOfVariableBindings(skinView, playerView);
 	[playerView addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:|[skinView]|" options:0 metrics:nil views:views]];
 	[playerView addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"H:|[skinView]|" options:0 metrics:nil views:views]];
+	[skin didMoveToParentViewController:self];
 	
 	self.skinView = skinView;
 	self.playerControl = skin;
@@ -1255,10 +1256,10 @@ static NSString * const PLVVodMaxPositionKey = @"net.polyv.sdk.vod.maxPosition";
         if (currentPlaybackTime <= max) { // 符合允许拖拽的条件
             allow = YES;
         } else {
-            [self showToastWithMessage:@"只能拖拽到已播放过的进度" inView:[UIApplication sharedApplication].keyWindow];
+            [self showToastWithMessage:@"只能拖拽到已播放过的进度" inView:self.view.window];
         }
     } else if (self.restrictedDragging && self.allForbidDragging) {
-        [self showToastWithMessage:@"已设置禁止拖拽" inView:[UIApplication sharedApplication].keyWindow];
+        [self showToastWithMessage:@"已设置禁止拖拽" inView:self.view.window];
     } else if (self.restrictedDragging == NO) { // 不限制进度拖拽
         allow = YES;
     }
@@ -1695,85 +1696,93 @@ static NSString * const PLVVodMaxPositionKey = @"net.polyv.sdk.vod.maxPosition";
     [rootViewController addChildViewController:self];
     self.placeholderView = placeholderView;
     [rootViewController.view addSubview:self.view];
+    [self didMoveToParentViewController:rootViewController];
     
     [self updatePlayerConstraints];
 }
 
 - (void)interfaceOrientationDidChange:(NSNotification *)notification {
     if (self.deviceOrientationChangedNotSwitchFullscreen) {
-        //设备旋转，不影响全半屏状态
-    }else {
-        UIInterfaceOrientation interfaceOrientation = [UIApplication sharedApplication].statusBarOrientation;
-        if ([self fullscreenMustBeLandscape]) {
-            [self playInFullscreen:(interfaceOrientation != UIInterfaceOrientationPortrait)];
-        }
-        
-        [self updatePlayerConstraints];
+        return;
     }
+    UIInterfaceOrientation orientation = [PLVVodUtils interfaceOrientationForView:self.viewIfLoaded];
+    BOOL landscape = UIInterfaceOrientationIsLandscape(orientation);
+    if ([self fullscreenMustBeLandscape] && orientation != UIInterfaceOrientationUnknown && self.fullscreen != landscape) {
+        [self playInFullscreen:landscape];
+        return;
+    }
+    [self updatePlayerConstraints];
 }
 
 #pragma mark - Override Related Private Method
 
 - (void)playInFullscreen:(BOOL)full {
-    self.fullscreen = full;
-    
-    if (self.deviceOrientationChangedNotSwitchFullscreen) {
-        // 点击全半屏切换，不旋转屏幕方向
-    }else {
-        if (self.fullscreen == NO) {// 非全屏时一定是竖屏状态
-            [PLVVodUtils changeDeviceOrientation:UIInterfaceOrientationPortrait];
-        } else if ([self fullscreenMustBeLandscape]) {// 必须旋转屏幕才能实现全屏
-            UIInterfaceOrientation interfaceOrientation = [UIApplication sharedApplication].statusBarOrientation;
-            if (interfaceOrientation == UIInterfaceOrientationLandscapeLeft) {
-                [PLVVodUtils changeDeviceOrientation:UIInterfaceOrientationLandscapeLeft];
-            } else {
-                [PLVVodUtils changeDeviceOrientation:UIInterfaceOrientationLandscapeRight];
-            }
+    UIView *playerView = self.viewIfLoaded;
+    BOOL shouldRotate = NO;
+    BOOL waitForSceneRotation = NO;
+    if (!self.deviceOrientationChangedNotSwitchFullscreen) {
+        UIInterfaceOrientation orientation = [PLVVodUtils interfaceOrientationForView:playerView];
+        BOOL landscapeFullscreen = [self fullscreenMustBeLandscape];
+        shouldRotate = full ? landscapeFullscreen && !UIInterfaceOrientationIsLandscape(orientation)
+                            : !UIInterfaceOrientationIsPortrait(orientation);
+        if (@available(iOS 16.0, *)) {
+            waitForSceneRotation = shouldRotate && landscapeFullscreen && playerView.window.windowScene != nil;
         }
     }
-    
+
+    if (!waitForSceneRotation) {
+        self.fullscreen = full;
+    }
+    if (shouldRotate) {
+        UIInterfaceOrientation target = full ? UIInterfaceOrientationLandscapeRight : UIInterfaceOrientationPortrait;
+        [PLVVodUtils changeDeviceOrientation:target inView:playerView];
+    }
+    if (waitForSceneRotation) {
+        // 宿主页面转场时更新布局，未参与转场的页面由方向回调处理。
+        return;
+    }
+
+    UIInterfaceOrientation orientation = [PLVVodUtils interfaceOrientationForView:playerView];
+    [self applyFullscreenLayoutInPortrait:UIInterfaceOrientationIsPortrait(orientation)];
+}
+
+- (void)updateFullscreenLayoutForLandscape:(BOOL)landscape {
+    if (self.deviceOrientationChangedNotSwitchFullscreen || self.fullscreen == landscape ||
+        ![self fullscreenMustBeLandscape]) {
+        return;
+    }
+
+    self.fullscreen = landscape;
+    [self applyFullscreenLayoutInPortrait:!landscape];
+}
+
+- (void)applyFullscreenLayoutInPortrait:(BOOL)portrait {
     if (self.didFullScreenSwitch) {
         self.didFullScreenSwitch(self.fullscreen);
     }
 
-    [self updateZoomStateForFullscreen:full];
-    [self updatePlayerConstraints];
+    [self updateZoomStateForFullscreen:self.fullscreen];
+    [self updatePlayerConstraintsInPortrait:portrait];
 }
 
 - (void)updatePlayerConstraints {
+    UIInterfaceOrientation orientation = [PLVVodUtils interfaceOrientationForView:self.viewIfLoaded];
+    [self updatePlayerConstraintsInPortrait:UIInterfaceOrientationIsPortrait(orientation)];
+}
+
+- (void)updatePlayerConstraintsInPortrait:(BOOL)portrait {
     [self.adPlayer viewDidLayoutSubviews];
     if (self.placeholderView == nil) {
         return;
     }
-    
-    if (self.deviceOrientationChangedNotSwitchFullscreen) {
-        if (self.fullscreen) {
-            [self.view plv_remakeConstraints:^(PLVMASConstraintMaker *make) {
-                make.edges.plv_equalTo(self.rootViewController.view);
-            }];
-        }else {
-            [self.view plv_remakeConstraints:^(PLVMASConstraintMaker *make) {
-                make.edges.plv_equalTo(self.placeholderView);
-            }];
-        }
-        
-    }else {
-        UIInterfaceOrientation orientation = [UIApplication sharedApplication].statusBarOrientation;
-        BOOL isPortrait = UIInterfaceOrientationIsPortrait(orientation);
-        if (isPortrait && !self.fullscreen) {
-            [self.view plv_remakeConstraints:^(PLVMASConstraintMaker *make) {
-                make.edges.plv_equalTo(self.placeholderView);
-            }];
-        } else {
-            [self.view plv_remakeConstraints:^(PLVMASConstraintMaker *make) {
-                make.edges.plv_equalTo(self.rootViewController.view);
-            }];
-        }
-    }
-    
-    UIInterfaceOrientation orientation = [UIApplication sharedApplication].statusBarOrientation;
-    BOOL isPortrait = UIInterfaceOrientationIsPortrait(orientation);
-    if (isPortrait && self.knowledgeListViewController.showing) {
+
+    BOOL fillRoot = self.fullscreen || (!self.deviceOrientationChangedNotSwitchFullscreen && !portrait);
+    UIView *container = fillRoot ? self.rootViewController.view : self.placeholderView;
+    [self.view plv_remakeConstraints:^(PLVMASConstraintMaker *make) {
+        make.edges.plv_equalTo(container);
+    }];
+
+    if (portrait && self.knowledgeListViewController.showing) {
         [self.knowledgeListViewController hideKnowledgeListView];
     }
 }

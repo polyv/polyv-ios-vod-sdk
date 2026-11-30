@@ -13,13 +13,14 @@
 ## 快速开始
 
 1. `git clone https://github.com/polyv/polyv-ios-vod-sdk.git`
-2. `pod install`
+2. 进入 `PolyvVodSDKDemo` 目录并运行 `pod install`。Podfile 会从 PLVSpecs 安装点播 SDK。
+3. 用 Xcode 打开 `PolyvVodSDKDemo.xcworkspace`。
 
 ## 文档
 
 详细文档请参见 [本项目 wiki](https://github.com/polyv/polyv-ios-vod-sdk/wiki)。
 
-POLYV iOS VOD SDK [API 接口文档](https://polyv-repo.oss-cn-shenzhen.aliyuncs.com/ios/documents/vodsdk/2.28.2-261106/index.html)。
+POLYV iOS VOD SDK [API 接口文档](https://polyv-repo.oss-cn-shenzhen.aliyuncs.com/ios/documents/vodsdk/2.28.3-261130/index.html)。
 
 ## 更新日志
 
@@ -35,7 +36,7 @@ POLYV iOS VOD SDK 所有请求都使用 HTTPS 协议，已全面支持 ATS（App
 
 ## 系统要求
 
-本项目及其点播 SDK 最低支持兼容系统版本为 iOS 11。
+本项目及其点播 SDK 最低支持的系统版本为 iOS 15。
 
 ## 部分逻辑说明
 

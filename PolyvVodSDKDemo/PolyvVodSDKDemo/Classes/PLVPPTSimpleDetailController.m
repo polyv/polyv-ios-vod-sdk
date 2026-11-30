@@ -9,6 +9,7 @@
 #define PLVPPTBASEVIEWCONTROLLER_PROTECTED_ACCESS
 
 #import "PLVPPTSimpleDetailController.h"
+#import "PLVVodUtils.h"
 #import "PLVPPTBaseViewControllerInternal.h"
 #import "PLVPPTTableViewCell.h"
 #import "PLVEmptyPPTViewCell.h"
@@ -42,7 +43,7 @@ UITableViewDelegate
 - (void)viewDidLayoutSubviews {
     // 若覆写 “-viewWillLayoutSubviews” 必须执行 [super viewWillLayoutSubviews]; 否则影响父类布局
     [super viewDidLayoutSubviews];
-    UIInterfaceOrientation orientation = [UIApplication sharedApplication].statusBarOrientation;
+    UIInterfaceOrientation orientation = [PLVVodUtils interfaceOrientationForView:self.viewIfLoaded];
     BOOL isPortrait = UIInterfaceOrientationIsPortrait(orientation);
     if (isPortrait) {
         CGFloat originY = self.mainView.frame.origin.y + self.mainView.frame.size.height;

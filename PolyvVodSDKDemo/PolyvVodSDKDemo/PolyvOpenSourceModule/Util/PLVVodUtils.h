@@ -18,6 +18,9 @@ NS_ASSUME_NONNULL_BEGIN
 @interface PLVVodUtils : NSObject
 
 + (void)changeDeviceOrientation:(UIInterfaceOrientation)orientation;
++ (void)changeDeviceOrientation:(UIInterfaceOrientation)orientation inView:(nullable UIView *)view;
++ (nullable UIWindow *)mainWindow;
++ (UIInterfaceOrientation)interfaceOrientationForView:(nullable UIView *)view;
 
 /// url safe Base64 编码
 + (NSString *)urlSafeBase64String:(NSString *)inputString;

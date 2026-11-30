@@ -24,19 +24,11 @@ PLVVodPlayerSkinPPTVideoProtocol
 
 #pragma mark - Life Cycle
 
-- (void)viewWillAppear:(BOOL)animated {
-    [super viewWillAppear:animated];
-    [self.player viewWillAppear:animated];
-}
-
-- (void)viewWillDisappear:(BOOL)animated {
-    [super viewWillDisappear:animated];
-    [self.player viewWillDisappear:animated];
-}
-
 - (void)viewDidLoad {
     [super viewDidLoad];
+    [self addChildViewController:self.player];
     [self.view addSubview:self.player.view];
+    [self.player didMoveToParentViewController:self];
     self.skinView = (PLVVodPlayerSkin *)self.player.playerControl;
     self.skinView.pptVideoDelegate = self;
     

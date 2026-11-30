@@ -11,11 +11,46 @@
 @implementation PLVVodUtils
 
 + (void)changeDeviceOrientation:(UIInterfaceOrientation)orientation {
+    [self changeDeviceOrientation:orientation inView:nil];
+}
+
++ (UIWindow *)mainWindow {
+    UIWindow *inactiveWindow = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) {
+            continue;
+        }
+        UIWindow *window = ((UIWindowScene *)scene).keyWindow;
+        if (window && scene.activationState == UISceneActivationStateForegroundActive) {
+            return window;
+        }
+        if (scene.activationState == UISceneActivationStateForegroundInactive) {
+            inactiveWindow = window ?: inactiveWindow;
+        }
+    }
+    return inactiveWindow ?: UIApplication.sharedApplication.keyWindow;
+}
+
++ (UIInterfaceOrientation)interfaceOrientationForView:(UIView *)view {
+    UIWindowScene *scene = view.window.windowScene ?: [self mainWindow].windowScene;
+    if (!scene) {
+        return UIApplication.sharedApplication.statusBarOrientation;
+    }
+    if (@available(iOS 16.0, *)) {
+        return scene.effectiveGeometry.interfaceOrientation;
+    }
+    return scene.interfaceOrientation;
+}
+
++ (void)changeDeviceOrientation:(UIInterfaceOrientation)orientation inView:(UIView *)view {
     
     if (@available(iOS 16.0, *)) {
 #ifdef __IPHONE_16_0
-        NSArray *array = [[[UIApplication sharedApplication] connectedScenes] allObjects];
-        UIWindowScene *scene = (UIWindowScene *)array[0];
+        UIWindow *window = view.window ?: [self mainWindow];
+        UIWindowScene *scene = window.windowScene;
+        if (!scene) {
+            return;
+        }
         UIInterfaceOrientationMask mask = UIInterfaceOrientationMaskAllButUpsideDown;
         if (orientation == UIInterfaceOrientationLandscapeLeft ||
             orientation == UIInterfaceOrientationLandscapeRight) {
@@ -24,6 +59,11 @@
             mask = UIInterfaceOrientationMaskPortrait;
         }
         UIWindowSceneGeometryPreferencesIOS *geometryPreferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:mask];
+        UIViewController *controller = window.rootViewController;
+        while (controller.presentedViewController) {
+            controller = controller.presentedViewController;
+        }
+        [controller setNeedsUpdateOfSupportedInterfaceOrientations];
         [scene requestGeometryUpdateWithPreferences:geometryPreferences errorHandler:^(NSError * _Nonnull error) {
             NSLog(@"iOS16旋转屏幕错误_%@", error);
         }];

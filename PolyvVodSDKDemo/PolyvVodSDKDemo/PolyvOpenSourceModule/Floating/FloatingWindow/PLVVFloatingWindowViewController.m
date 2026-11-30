@@ -7,6 +7,7 @@
 //
 
 #import "PLVVFloatingWindowViewController.h"
+#import "PLVVodUtils.h"
 #import "PLVVodSkinPlayerController.h"
 #import "PLVVodPlayerSkin.h"
 #import "PLVVFloatingWindowSkin.h"
@@ -44,8 +45,7 @@ PLVVFloatingWindowSkinProtocol
 
 /// 悬浮窗口所在页面是否存在一个主播放器，否的话 partnerViewController 为 nil，是 partnerViewController 为主播放器所在 VC
 @property (nonatomic, weak) id<PLVVFloatingWindowProtocol> partnerViewController;
-/// 悬浮窗口所在页面是否存在一个主播放器，若是 playInSelfVC 为 YES，默认为 NO
-@property (nonatomic, assign) BOOL playInSelfVC;
+@property (nonatomic, weak) UINavigationController *playbackNavigationController;
 
 @end
 
@@ -68,7 +68,6 @@ PLVVFloatingWindowSkinProtocol
     [self.view addSubview:self.windowSkin];
     [self.view addSubview:self.zoomView];
     
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(leavePlayerVC) name:PLVVFloatingPlayerVCLeaveNotification object:nil];
     // 广告或片头播放结束时的广播
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(adAndTeasersPlayFinish) name:PLVVodADAndTeasersPlayFinishNotification object:nil];
 }
@@ -116,14 +115,20 @@ PLVVFloatingWindowSkinProtocol
 #pragma mark - Public
 
 - (void)addPlayer:(PLVVodSkinPlayerController *)player partnerViewController:(id<PLVVFloatingWindowProtocol>)vctrl {
-    self.partnerViewController = vctrl;
-    self.playInSelfVC = vctrl ? YES : NO;
-    
-    [PLVVFloatingWindow sharedInstance].hidden = NO;
-    
     if (self.player && self.player != player) {
-        [self.player destroyPlayer];
+        [self destroyPlayer];
     }
+
+    self.partnerViewController = vctrl;
+    self.playbackNavigationController = player.navigationController;
+    
+    PLVVFloatingWindow *floatingWindow = [PLVVFloatingWindow sharedInstance];
+    UIWindowScene *scene = (player.view.window ?: [PLVVodUtils mainWindow]).windowScene;
+    if (floatingWindow.windowScene != scene) {
+        floatingWindow.windowScene = scene;
+        [floatingWindow reset];
+    }
+    floatingWindow.hidden = NO;
     
     self.player = player;
     self.playerSkin = (PLVVodPlayerSkin *)self.player.playerControl;
@@ -149,7 +154,9 @@ PLVVFloatingWindowSkinProtocol
 - (void)destroyPlayer {
     if (self.player) {
         [self.player destroyPlayer];
+        [self.player willMoveToParentViewController:nil];
         [self.player.view removeFromSuperview];
+        [self.player removeFromParentViewController];
     }
     
     [self removePlayer];
@@ -164,7 +171,7 @@ PLVVFloatingWindowSkinProtocol
     self.playerSkin = nil;
     self.vid = nil;
     self.partnerViewController = nil;
-    self.playInSelfVC = NO;
+    self.playbackNavigationController = nil;
     self.isVideo = YES;
     self.coverImageView.image = nil;
     
@@ -174,23 +181,41 @@ PLVVFloatingWindowSkinProtocol
 
 #pragma mark - Private
 
-- (void)pushPlayerVC:(PLVVFloatingPlayerViewController *)vctrl {
-    UIViewController *currentViewController = [UIApplication sharedApplication].keyWindow.rootViewController;
-    if ([currentViewController isKindOfClass:[UINavigationController class]]) {
-        UINavigationController *nav = (UINavigationController *)currentViewController;
-        if ([currentViewController presentedViewController]) {
-            UIViewController *presentedVC = [currentViewController presentedViewController];
-            [presentedVC dismissViewControllerAnimated:NO completion:^{
-                [nav pushViewController:vctrl animated:YES];
-            }];
-        } else {
-            [nav pushViewController:vctrl animated:YES];
-        }
-    } else {
-        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vctrl];
-        [nav pushViewController:vctrl animated:YES];
-        [currentViewController presentViewController:nav animated:YES completion:nil];
+- (void)restorePlayer:(PLVVodSkinPlayerController *)player {
+    if (!player || self.player != player || player.parentViewController != self) {
+        return;
     }
+
+    UINavigationController *navigationController = self.playbackNavigationController;
+    if (!navigationController.viewIfLoaded.window) {
+        UIWindowScene *scene = [PLVVFloatingWindow sharedInstance].windowScene;
+        UIViewController *rootViewController = scene.keyWindow.rootViewController;
+        if ([rootViewController isKindOfClass:UINavigationController.class]) {
+            navigationController = (UINavigationController *)rootViewController;
+        }
+    }
+    if (!navigationController.viewIfLoaded.window) {
+        return;
+    }
+
+    id<UIViewControllerTransitionCoordinator> coordinator = navigationController.transitionCoordinator;
+    if ([coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self restorePlayer:player];
+        });
+    }]) {
+        return;
+    }
+
+    if (navigationController.presentedViewController) {
+        [navigationController dismissViewControllerAnimated:NO completion:^{
+            [self restorePlayer:player];
+        }];
+        return;
+    }
+
+    PLVVFloatingPlayerViewController *playerViewController = [[PLVVFloatingPlayerViewController alloc] initWithPlayer:player];
+    [navigationController pushViewController:playerViewController animated:YES];
 }
 
 #pragma mark 音视频封面图
@@ -239,12 +264,6 @@ PLVVFloatingWindowSkinProtocol
 
 #pragma mark - NSNotification
 
-- (void)leavePlayerVC {
-    if (self.playInSelfVC) {
-        [self destroyPlayer];
-    }
-}
-
 // 广告或片头播放结束时，播放器皮肤会取消隐藏，需在这里重新隐藏
 - (void)adAndTeasersPlayFinish {
     if (self.playerSkin) {
@@ -274,16 +293,12 @@ PLVVFloatingWindowSkinProtocol
         if ([self.partnerViewController respondsToSelector:@selector(exchangePlayer)]) {
             [self.partnerViewController exchangePlayer];
         }
-    } else { // 当前页面无主播放器：进入播放页面
-        PLVVFloatingPlayerViewController *vctrl = [[PLVVFloatingPlayerViewController alloc] initWithPlayer:self.player];
-        [self pushPlayerVC:vctrl];
+        [self removePlayer];
+        [[PLVVFloatingWindow sharedInstance] reset];
+        return;
     }
-    
-    // 此时播放器 self.player 已由播放页面持有，可移除悬浮窗口持有的播放器
-    [self removePlayer];
-    
-    // 悬浮窗回到初始位置
-    [[PLVVFloatingWindow sharedInstance] reset];
+
+    [self restorePlayer:self.player];
 }
 
 - (void)tapPlayButton:(BOOL)play {

@@ -7,6 +7,7 @@
 //
 
 #import "PLVVodExplanationView.h"
+#import "PLVVodUtils.h"
 #import "UIColor+PLVVod.h"
 
 @interface PLVVodExplanationView ()<UITextViewDelegate>
@@ -126,7 +127,7 @@
 }
 
 - (void)updateOuterContainerSize {
-    UIInterfaceOrientation interfaceOrientation = [UIApplication sharedApplication].statusBarOrientation;
+    UIInterfaceOrientation interfaceOrientation = [PLVVodUtils interfaceOrientationForView:self];
     
     float width = self.superview.bounds.size.width;
     float height = self.superview.bounds.size.height;

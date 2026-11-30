@@ -7,6 +7,7 @@
 //
 
 #import "PLVVodQuestionView.h"
+#import "PLVVodUtils.h"
 #import <YYWebImage/YYWebImage.h>
 #import "PLVOptionView.h"
 
@@ -197,7 +198,7 @@
 
 /// 更新视图
 - (void)updateOuterContainerSize {
-    UIInterfaceOrientation interfaceOrientation = [UIApplication sharedApplication].statusBarOrientation;
+    UIInterfaceOrientation interfaceOrientation = [PLVVodUtils interfaceOrientationForView:self];
     
     float width = self.superview.bounds.size.width;
     float height = self.superview.bounds.size.height;

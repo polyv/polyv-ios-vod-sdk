@@ -7,6 +7,7 @@
 //
 
 #import "PLVVodToast.h"
+#import "PLVVodUtils.h"
 
 @class PLVVodToastView;
 @interface PLVVodToast ()
@@ -70,7 +71,10 @@
 
 -(void)show
 {
-    UIView *attachedView = [UIApplication sharedApplication].delegate.window;
+    UIView *attachedView = [PLVVodUtils mainWindow];
+    if (!attachedView) {
+        return;
+    }
     [attachedView addSubview:self];
     
     CGFloat msgWidth = [self.lblMessage.text boundingRectWithSize:CGSizeMake(1000, 25) options:NSStringDrawingUsesLineFragmentOrigin attributes:@{NSFontAttributeName:self.lblMessage.font} context:nil].size.width;

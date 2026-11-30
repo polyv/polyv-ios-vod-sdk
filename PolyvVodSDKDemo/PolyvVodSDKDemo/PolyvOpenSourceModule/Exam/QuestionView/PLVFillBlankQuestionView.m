@@ -7,6 +7,7 @@
 //
 
 #import "PLVFillBlankQuestionView.h"
+#import "PLVVodUtils.h"
 #import "PLVFillBlankView.h"
 #import "UIColor+PLVVod.h"
 
@@ -82,12 +83,12 @@
     if (self.question) {
         //键盘出现的时候，上移视图，并且在有遮挡的情况下移动scrollview
         self.isKeyBoradShow = YES;
-        UIInterfaceOrientation interfaceOrientation = [UIApplication sharedApplication].statusBarOrientation;
+        UIInterfaceOrientation interfaceOrientation = [PLVVodUtils interfaceOrientationForView:self];
         CGFloat topPadding = interfaceOrientation == UIInterfaceOrientationPortrait ? 0 : 16;
         self.containerView.frame = CGRectMake(self.containerView.frame.origin.x, topPadding, self.containerView.frame.size.width, self.containerView.frame.size.height);
         
         if (self.editingTextField) {
-            UIView *window = [UIApplication sharedApplication].delegate.window;
+            UIView *window = self.window ?: [PLVVodUtils mainWindow];
             //相对于windows的frame
             CGRect tempTextFieldFrame = [self.editingTextField.superview convertRect:self.editingTextField.frame toView:window];
             CGFloat textfieldMaxY = CGRectGetMaxY(tempTextFieldFrame);
@@ -114,7 +115,7 @@
         self.isKeyBoradShow = NO;
         float height = self.superview.bounds.size.height;
         CGFloat topPadding = 67 / 375.0 * height;
-        UIInterfaceOrientation interfaceOrientation = [UIApplication sharedApplication].statusBarOrientation;
+        UIInterfaceOrientation interfaceOrientation = [PLVVodUtils interfaceOrientationForView:self];
         CGFloat offsetY = interfaceOrientation == UIInterfaceOrientationPortrait ? 0 : topPadding;
         self.containerView.frame = CGRectMake(self.containerView.frame.origin.x, offsetY, self.containerView.frame.size.width, self.containerView.frame.size.height);
     }
@@ -123,7 +124,7 @@
 #pragma mark - UI
 -(void)updateUI
 {
-    UIInterfaceOrientation interfaceOrientation = [UIApplication sharedApplication].statusBarOrientation;
+    UIInterfaceOrientation interfaceOrientation = [PLVVodUtils interfaceOrientationForView:self];
     float width = self.superview.bounds.size.width;
     float height = self.superview.bounds.size.height;
     CGFloat contanerWeidht = width;
